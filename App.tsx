@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { HashRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { 
   LayoutDashboard, 
@@ -11,10 +11,7 @@ import {
   X,
   Search,
   Sparkles,
-  Database,
-  ChevronRight,
   MessageSquare,
-  Globe,
   History
 } from 'lucide-react';
 import Dashboard from './pages/Dashboard';

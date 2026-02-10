@@ -11,19 +11,28 @@ const DEFAULT_DATA: InventoryData = {
   masterLocations: ['MAIN-WH', 'COLD-STORAGE', 'DOCK-1', 'DOCK-2', 'PLANT-A']
 };
 
+const cloneDefaults = (): InventoryData => ({
+  ...DEFAULT_DATA,
+  items: [],
+  locations: [],
+  auditLogs: [],
+  categories: [...DEFAULT_DATA.categories],
+  masterLocations: [...DEFAULT_DATA.masterLocations],
+});
+
 export const getDB = (): InventoryData => {
   const data = localStorage.getItem(STORAGE_KEY);
-  if (!data) return DEFAULT_DATA;
+  if (!data) return cloneDefaults();
   try {
     const parsed = JSON.parse(data);
     return {
-      ...DEFAULT_DATA,
+      ...cloneDefaults(),
       ...parsed,
-      categories: parsed.categories || DEFAULT_DATA.categories,
-      masterLocations: parsed.masterLocations || DEFAULT_DATA.masterLocations,
+      categories: parsed.categories || [...DEFAULT_DATA.categories],
+      masterLocations: parsed.masterLocations || [...DEFAULT_DATA.masterLocations],
     };
   } catch {
-    return DEFAULT_DATA;
+    return cloneDefaults();
   }
 };
 
@@ -33,7 +42,7 @@ export const saveDB = (data: InventoryData) => {
 
 export const resetDB = () => {
   localStorage.removeItem(STORAGE_KEY);
-  return DEFAULT_DATA;
+  return cloneDefaults();
 };
 
 export const createAuditEntry = (

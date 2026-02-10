@@ -78,7 +78,7 @@ const Inventory = () => {
   // Inventory Handlers
   const handleAddItem = () => {
     if (!newItem.itemNumber || !newItem.description) return;
-    const dbCopy = { ...db };
+    const dbCopy = { ...db, items: [...db.items], locations: [...db.locations], auditLogs: [...db.auditLogs] };
     const item: InventoryItem = {
       id: crypto.randomUUID(),
       itemNumber: newItem.itemNumber.trim().toUpperCase(),
@@ -134,7 +134,7 @@ const Inventory = () => {
   };
 
   const handleInlineStockUpdate = (itemNumber: string, locationId: string, newValue: number) => {
-    const dbCopy = { ...db };
+    const dbCopy = { ...db, locations: db.locations.map(l => l.id === locationId ? { ...l } : l), auditLogs: [...db.auditLogs] };
     const loc = dbCopy.locations.find(l => l.id === locationId);
     if (loc) {
       const diff = newValue - loc.qoh;
@@ -239,7 +239,7 @@ const Inventory = () => {
                   <th className="px-6 py-4 heading-font">Item Identity</th>
                   <th className="px-6 py-4 heading-font">Category</th>
                   <th className="px-6 py-4 heading-font">UOM</th>
-                  <th className="px-6 py-4 heading-font">Location Matrix (Stock > 0)</th>
+                  <th className="px-6 py-4 heading-font">Location Matrix (Stock &gt; 0)</th>
                   <th className="px-6 py-4 heading-font">Total QOH</th>
                   <th className="px-6 py-4 text-right heading-font">Actions</th>
                 </tr>
@@ -394,7 +394,7 @@ const Inventory = () => {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto max-h-[400px] p-3 space-y-2 bg-white">
-              {db.categories.sort().map(cat => (
+              {[...db.categories].sort().map(cat => (
                 <div key={cat} className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-xl group transition-colors border border-transparent hover:border-slate-200">
                   <span className="text-sm font-bold text-[#333333]">{cat}</span>
                   <button 
@@ -435,7 +435,7 @@ const Inventory = () => {
               </div>
             </div>
             <div className="flex-1 overflow-y-auto max-h-[400px] p-3 space-y-2 bg-white">
-              {db.masterLocations.sort().map(loc => (
+              {[...db.masterLocations].sort().map(loc => (
                 <div key={loc} className="flex items-center justify-between p-3 bg-slate-50 hover:bg-slate-100 rounded-xl group transition-colors border border-transparent hover:border-slate-200">
                   <span className="text-sm font-bold text-[#333333]">{loc}</span>
                   <button 

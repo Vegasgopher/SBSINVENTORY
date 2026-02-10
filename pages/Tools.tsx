@@ -52,7 +52,7 @@ const Tools = () => {
   };
 
   const processData = (jsonData: any[]) => {
-    const dbCopy = { ...db };
+    const dbCopy = { ...db, items: [...db.items], locations: [...db.locations], auditLogs: [...db.auditLogs] };
     let itemsProcessed = 0;
 
     jsonData.forEach((row) => {
