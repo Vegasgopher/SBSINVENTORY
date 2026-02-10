@@ -6,13 +6,15 @@ import {
   ArrowLeftRight, History, PackageOpen, LayoutGrid, AlertCircle, CheckCircle2,
   ChevronDown, Save
 } from 'lucide-react';
-import { getDB, saveDB, createAuditEntry, updateInventoryStock, deleteInventoryItem } from '../services/db';
+import { fetchDB, apiAddItem, apiDeleteItem, apiUpdateStock, apiInlineStockUpdate, apiAddCategory, apiDeleteCategory, apiAddMasterLocation, apiDeleteMasterLocation } from '../services/db';
 import { InventoryData, InventoryItem, AuditType, ItemLocation } from '../types';
 
 type StockAction = 'RECEIVED' | 'TRANSFER' | 'USAGE';
 
+const EMPTY_DB: InventoryData = { items: [], locations: [], auditLogs: [], categories: [], masterLocations: [] };
+
 const Inventory = () => {
-  const [db, setDb] = useState<InventoryData>(getDB());
+  const [db, setDb] = useState<InventoryData>(EMPTY_DB);
   const [activeTab, setActiveTab] = useState<'catalog' | 'master-data'>('catalog');
   const [searchTerm, setSearchTerm] = useState('');
   
@@ -37,94 +39,80 @@ const Inventory = () => {
   const [newMasterData, setNewMasterData] = useState({ category: '', location: '' });
   const [message, setMessage] = useState<{ text: string, type: 'success' | 'error' } | null>(null);
 
+  const refreshDb = async () => { setDb(await fetchDB()); };
+  useEffect(() => { refreshDb(); }, []);
+
   const showMessage = (text: string, type: 'success' | 'error' = 'success') => {
     setMessage({ text, type });
     setTimeout(() => setMessage(null), 3000);
   };
 
   // Master Data Handlers
-  const handleAddCategory = () => {
+  const handleAddCategory = async () => {
     if (!newMasterData.category || db.categories.includes(newMasterData.category.toUpperCase())) return;
-    const updated = { ...db, categories: [...db.categories, newMasterData.category.toUpperCase()] };
-    saveDB(updated);
-    setDb(updated);
+    await apiAddCategory(newMasterData.category);
+    await refreshDb();
     setNewMasterData({ ...newMasterData, category: '' });
     showMessage('Category added');
   };
 
-  const handleDeleteCategory = (cat: string) => {
-    const updated = { ...db, categories: db.categories.filter(c => c !== cat) };
-    saveDB(updated);
-    setDb(updated);
+  const handleDeleteCategory = async (cat: string) => {
+    await apiDeleteCategory(cat);
+    await refreshDb();
     showMessage('Category removed');
   };
 
-  const handleAddMasterLocation = () => {
+  const handleAddMasterLocation = async () => {
     if (!newMasterData.location || db.masterLocations.includes(newMasterData.location.toUpperCase())) return;
-    const updated = { ...db, masterLocations: [...db.masterLocations, newMasterData.location.toUpperCase()] };
-    saveDB(updated);
-    setDb(updated);
+    await apiAddMasterLocation(newMasterData.location);
+    await refreshDb();
     setNewMasterData({ ...newMasterData, location: '' });
     showMessage('Location added');
   };
 
-  const handleDeleteMasterLocation = (loc: string) => {
-    const updated = { ...db, masterLocations: db.masterLocations.filter(l => l !== loc) };
-    saveDB(updated);
-    setDb(updated);
+  const handleDeleteMasterLocation = async (loc: string) => {
+    await apiDeleteMasterLocation(loc);
+    await refreshDb();
     showMessage('Location removed');
   };
 
   // Inventory Handlers
-  const handleAddItem = () => {
+  const handleAddItem = async () => {
     if (!newItem.itemNumber || !newItem.description) return;
-    const dbCopy = { ...db, items: [...db.items], locations: [...db.locations], auditLogs: [...db.auditLogs] };
-    const item: InventoryItem = {
-      id: crypto.randomUUID(),
-      itemNumber: newItem.itemNumber.trim().toUpperCase(),
+    await apiAddItem({
+      itemNumber: newItem.itemNumber,
       description: newItem.description,
       category: newItem.category,
       uom: newItem.uom,
-      notes: newItem.notes
-    };
-    dbCopy.items.push(item);
-    if (newItem.initialLocation) {
-      dbCopy.locations.push({
-        id: crypto.randomUUID(),
-        itemNumber: item.itemNumber,
-        location: newItem.initialLocation,
-        qoh: Number(newItem.initialQty)
-      });
-      dbCopy.auditLogs.unshift(createAuditEntry(
-        item.itemNumber, AuditType.ADD, Number(newItem.initialQty), 'Initial Stock Entry', undefined, newItem.initialLocation
-      ));
-    }
-    saveDB(dbCopy);
-    setDb(dbCopy);
+      notes: newItem.notes,
+      initialLocation: newItem.initialLocation || undefined,
+      initialQty: newItem.initialLocation ? Number(newItem.initialQty) : undefined,
+    });
+    await refreshDb();
     setIsItemModalOpen(false);
     setNewItem({ itemNumber: '', description: '', category: '', uom: 'EA', initialLocation: '', initialQty: 0, notes: '' });
     showMessage('Item created successfully');
   };
 
-  const handleDeleteItem = (id: string) => {
+  const handleDeleteItem = async (id: string) => {
     if (window.confirm("Confirm permanent deletion of this part number and all associated stock?")) {
-      const updated = deleteInventoryItem(id);
-      setDb(updated);
+      await apiDeleteItem(id);
+      await refreshDb();
       showMessage('Item deleted');
     }
   };
 
-  const handleStockUpdate = () => {
+  const handleStockUpdate = async () => {
     if (!selectedItem) return;
     try {
-      const updated = updateInventoryStock(selectedItem.itemNumber, stockAction, {
+      await apiUpdateStock(selectedItem.itemNumber, stockAction, {
         qty: stockForm.qty,
         location: stockForm.location,
         fromLocation: stockForm.fromLocation,
         toLocation: stockForm.toLocation,
         notes: stockForm.notes
       });
-      setDb(updated);
+      await refreshDb();
       setIsStockModalOpen(false);
       setStockForm({ location: '', fromLocation: '', toLocation: '', qty: 0, notes: '' });
       showMessage(`Stock ${stockAction.toLowerCase()} processed`);
@@ -133,28 +121,15 @@ const Inventory = () => {
     }
   };
 
-  const handleInlineStockUpdate = (itemNumber: string, locationId: string, newValue: number) => {
-    const dbCopy = { ...db, locations: db.locations.map(l => l.id === locationId ? { ...l } : l), auditLogs: [...db.auditLogs] };
-    const loc = dbCopy.locations.find(l => l.id === locationId);
-    if (loc) {
-      const diff = newValue - loc.qoh;
-      if (diff === 0) {
-        setEditingLocation(null);
-        return;
-      }
-      loc.qoh = newValue;
-      dbCopy.auditLogs.unshift(createAuditEntry(
-        itemNumber,
-        AuditType.UPDATE,
-        Math.abs(diff),
-        `Inline Stock Adjustment at ${loc.location}`,
-        undefined,
-        undefined
-      ));
-      saveDB(dbCopy);
-      setDb(dbCopy);
+  const handleInlineStockUpdate = async (itemNumber: string, locationId: string, newValue: number) => {
+    const loc = db.locations.find(l => l.id === locationId);
+    if (loc && newValue !== loc.qoh) {
+      await apiInlineStockUpdate(itemNumber, locationId, newValue);
+      await refreshDb();
       setEditingLocation(null);
       showMessage('Stock updated');
+    } else {
+      setEditingLocation(null);
     }
   };
 

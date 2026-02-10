@@ -2,7 +2,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, Sparkles, Bot, User, RefreshCcw, Shield } from 'lucide-react';
 import { GoogleGenAI } from "@google/genai";
-import { getDB } from '../services/db';
+import { fetchDB } from '../services/db';
 
 interface Message {
   role: 'user' | 'assistant';
@@ -32,7 +32,7 @@ const AIAssistant = ({ isOpen, onClose }: { isOpen: boolean; onClose: () => void
     setIsLoading(true);
 
     try {
-      const db = getDB();
+      const db = await fetchDB();
       const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
       
       const prompt = `

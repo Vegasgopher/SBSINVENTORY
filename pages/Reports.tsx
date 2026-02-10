@@ -1,14 +1,18 @@
 
-import React, { useState } from 'react';
-import { 
+import React, { useState, useEffect } from 'react';
+import {
   Download, Search, ArrowRight, Calendar, Package, ArrowRightLeft,
   PlusCircle, MinusCircle, FileText, History, Info
 } from 'lucide-react';
-import { getDB } from '../services/db';
+import { fetchDB } from '../services/db';
 import { InventoryData, AuditLog, AuditType } from '../types';
 
+const EMPTY_DB: InventoryData = { items: [], locations: [], auditLogs: [], categories: [], masterLocations: [] };
+
 const Reports = () => {
-  const [db, setDb] = useState<InventoryData>(getDB());
+  const [db, setDb] = useState<InventoryData>(EMPTY_DB);
+
+  useEffect(() => { fetchDB().then(setDb); }, []);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
 

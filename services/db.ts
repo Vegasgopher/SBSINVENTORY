@@ -1,7 +1,7 @@
 
-import { InventoryData, InventoryItem, ItemLocation, AuditLog, AuditType } from '../types';
+import { InventoryData, AuditType } from '../types';
 
-const STORAGE_KEY = 'sbs_cordova_inventory_data';
+const API_BASE = '/api';
 
 const DEFAULT_DATA: InventoryData = {
   items: [],
@@ -11,119 +11,115 @@ const DEFAULT_DATA: InventoryData = {
   masterLocations: ['MAIN-WH', 'COLD-STORAGE', 'DOCK-1', 'DOCK-2', 'PLANT-A']
 };
 
-const cloneDefaults = (): InventoryData => ({
-  ...DEFAULT_DATA,
-  items: [],
-  locations: [],
-  auditLogs: [],
-  categories: [...DEFAULT_DATA.categories],
-  masterLocations: [...DEFAULT_DATA.masterLocations],
-});
-
-export const getDB = (): InventoryData => {
-  const data = localStorage.getItem(STORAGE_KEY);
-  if (!data) return cloneDefaults();
+// ─── Core data fetching ───────────────────────────────────────────────
+export const fetchDB = async (): Promise<InventoryData> => {
   try {
-    const parsed = JSON.parse(data);
-    return {
-      ...cloneDefaults(),
-      ...parsed,
-      categories: parsed.categories || [...DEFAULT_DATA.categories],
-      masterLocations: parsed.masterLocations || [...DEFAULT_DATA.masterLocations],
-    };
-  } catch {
-    return cloneDefaults();
+    const res = await fetch(`${API_BASE}/inventory`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.error('fetchDB error:', err);
+    return { ...DEFAULT_DATA, items: [], locations: [], auditLogs: [], categories: [...DEFAULT_DATA.categories], masterLocations: [...DEFAULT_DATA.masterLocations] };
   }
 };
 
-export const saveDB = (data: InventoryData) => {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+// ─── Items ────────────────────────────────────────────────────────────
+export const apiAddItem = async (data: {
+  itemNumber: string;
+  description: string;
+  category: string;
+  uom: string;
+  notes: string;
+  initialLocation?: string;
+  initialQty?: number;
+}): Promise<void> => {
+  const res = await fetch(`${API_BASE}/items`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error('Failed to add item');
 };
 
-export const resetDB = () => {
-  localStorage.removeItem(STORAGE_KEY);
-  return cloneDefaults();
+export const apiDeleteItem = async (id: string): Promise<void> => {
+  const res = await fetch(`${API_BASE}/items/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete item');
 };
 
-export const createAuditEntry = (
-  itemNumber: string,
-  type: AuditType,
-  quantity: number,
-  notes: string,
-  fromLocation?: string,
-  toLocation?: string
-): AuditLog => {
-  return {
-    id: crypto.randomUUID(),
-    timestamp: new Date().toISOString(),
-    itemNumber,
-    type,
-    fromLocation,
-    toLocation,
-    quantity,
-    notes
-  };
-};
-
-export const deleteInventoryItem = (id: string) => {
-  const db = getDB();
-  const item = db.items.find(i => i.id === id);
-  if (!item) return db;
-
-  db.items = db.items.filter(i => i.id !== id);
-  db.locations = db.locations.filter(l => l.itemNumber !== item.itemNumber);
-  db.auditLogs.unshift(createAuditEntry(item.itemNumber, AuditType.REMOVE, 0, 'Permanent Part Deletion'));
-  
-  saveDB(db);
-  return db;
-};
-
-export const updateInventoryStock = (
+// ─── Stock operations ─────────────────────────────────────────────────
+export const apiUpdateStock = async (
   itemNumber: string,
   action: 'RECEIVED' | 'TRANSFER' | 'USAGE',
-  params: {
-    qty: number,
-    location?: string,
-    fromLocation?: string,
-    toLocation?: string,
-    notes: string
+  params: { qty: number; location?: string; fromLocation?: string; toLocation?: string; notes: string }
+): Promise<void> => {
+  const res = await fetch(`${API_BASE}/stock/update`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ itemNumber, action, ...params }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || 'Failed to update stock');
   }
-) => {
-  const db = getDB();
-  const { qty, location, fromLocation, toLocation, notes } = params;
+};
 
-  if (action === 'RECEIVED' && location) {
-    let locEntry = db.locations.find(l => l.itemNumber === itemNumber && l.location === location);
-    if (!locEntry) {
-      locEntry = { id: crypto.randomUUID(), itemNumber, location, qoh: 0 };
-      db.locations.push(locEntry);
-    }
-    locEntry.qoh += qty;
-    db.auditLogs.unshift(createAuditEntry(itemNumber, AuditType.RECEIVED, qty, notes, undefined, location));
-  } 
-  
-  else if (action === 'USAGE' && location) {
-    const locEntry = db.locations.find(l => l.itemNumber === itemNumber && l.location === location);
-    if (locEntry) {
-      locEntry.qoh = Math.max(0, locEntry.qoh - qty);
-      db.auditLogs.unshift(createAuditEntry(itemNumber, AuditType.USAGE, qty, notes, location, undefined));
-    }
-  } 
-  
-  else if (action === 'TRANSFER' && fromLocation && toLocation) {
-    const sourceLoc = db.locations.find(l => l.itemNumber === itemNumber && l.location === fromLocation);
-    if (sourceLoc && sourceLoc.qoh >= qty) {
-      sourceLoc.qoh -= qty;
-      let targetLoc = db.locations.find(l => l.itemNumber === itemNumber && l.location === toLocation);
-      if (!targetLoc) {
-        targetLoc = { id: crypto.randomUUID(), itemNumber, location: toLocation, qoh: 0 };
-        db.locations.push(targetLoc);
-      }
-      targetLoc.qoh += qty;
-      db.auditLogs.unshift(createAuditEntry(itemNumber, AuditType.TRANSFER, qty, notes, fromLocation, toLocation));
-    }
-  }
+export const apiInlineStockUpdate = async (
+  itemNumber: string,
+  locationId: string,
+  newValue: number
+): Promise<void> => {
+  const res = await fetch(`${API_BASE}/stock/inline`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ itemNumber, locationId, newValue }),
+  });
+  if (!res.ok) throw new Error('Failed to update stock');
+};
 
-  saveDB(db);
-  return db;
+// ─── Categories ───────────────────────────────────────────────────────
+export const apiAddCategory = async (name: string): Promise<void> => {
+  const res = await fetch(`${API_BASE}/categories`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw new Error('Failed to add category');
+};
+
+export const apiDeleteCategory = async (name: string): Promise<void> => {
+  const res = await fetch(`${API_BASE}/categories/${encodeURIComponent(name)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete category');
+};
+
+// ─── Master Locations ─────────────────────────────────────────────────
+export const apiAddMasterLocation = async (name: string): Promise<void> => {
+  const res = await fetch(`${API_BASE}/master-locations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw new Error('Failed to add location');
+};
+
+export const apiDeleteMasterLocation = async (name: string): Promise<void> => {
+  const res = await fetch(`${API_BASE}/master-locations/${encodeURIComponent(name)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete location');
+};
+
+// ─── Import ───────────────────────────────────────────────────────────
+export const apiImport = async (items: any[]): Promise<number> => {
+  const res = await fetch(`${API_BASE}/import`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+  if (!res.ok) throw new Error('Import failed');
+  const data = await res.json();
+  return data.imported;
+};
+
+// ─── Reset ────────────────────────────────────────────────────────────
+export const apiReset = async (): Promise<void> => {
+  const res = await fetch(`${API_BASE}/reset`, { method: 'POST' });
+  if (!res.ok) throw new Error('Reset failed');
 };
