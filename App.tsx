@@ -1,20 +1,17 @@
 
 import React, { useState, useEffect } from 'react';
 import { HashRouter, Routes, Route, Link, useLocation } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Boxes, 
-  Wrench, 
-  ClipboardList, 
+import {
+  LayoutDashboard,
+  Boxes,
+  Wrench,
+  ClipboardList,
   Package,
   Menu,
   X,
   Search,
   Sparkles,
-  Database,
-  ChevronRight,
   MessageSquare,
-  Globe,
   History
 } from 'lucide-react';
 import Dashboard from './pages/Dashboard';
@@ -22,15 +19,15 @@ import Inventory from './pages/Inventory';
 import Tools from './pages/Tools';
 import Reports from './pages/Reports';
 import AIAssistant from './components/AIAssistant';
-import { getDB } from './services/db';
+import { fetchDB } from './services/db';
 import { AuditType } from './types';
 
 const NavItem = ({ to, icon: Icon, label, active }: { to: string, icon: any, label: string, active: boolean }) => (
   <Link
     to={to}
     className={`flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors ${
-      active 
-        ? 'bg-[#0061CE] text-white shadow-md' 
+      active
+        ? 'bg-[#0061CE] text-white shadow-md'
         : 'text-[#333333] hover:bg-slate-100'
     }`}
   >
@@ -41,20 +38,25 @@ const NavItem = ({ to, icon: Icon, label, active }: { to: string, icon: any, lab
 
 const Sidebar = ({ isOpen, toggle }: { isOpen: boolean, toggle: () => void }) => {
   const location = useLocation();
-  const db = getDB();
-  const lastImport = db.auditLogs.find(log => log.type === AuditType.IMPORT);
-  const lastImportStr = lastImport ? new Date(lastImport.timestamp).toLocaleDateString() : 'None';
-  
+  const [lastImportStr, setLastImportStr] = useState('None');
+
+  useEffect(() => {
+    fetchDB().then(db => {
+      const lastImport = db.auditLogs.find(log => log.type === AuditType.IMPORT);
+      setLastImportStr(lastImport ? new Date(lastImport.timestamp).toLocaleDateString() : 'None');
+    });
+  }, []);
+
   return (
     <>
       {/* Mobile Backdrop */}
       {isOpen && (
-        <div 
+        <div
           className="fixed inset-0 bg-slate-900/50 z-40 lg:hidden"
           onClick={toggle}
         />
       )}
-      
+
       <aside className={`fixed top-0 left-0 h-full w-64 bg-white border-r border-slate-200 z-50 transition-transform duration-300 lg:translate-x-0 ${isOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <div className="flex flex-col h-full">
           <div className="p-6 flex items-center justify-between">
@@ -76,11 +78,11 @@ const Sidebar = ({ isOpen, toggle }: { isOpen: boolean, toggle: () => void }) =>
             <NavItem to="/inventory" icon={Boxes} label="Inventory Mgmt" active={location.pathname === '/inventory'} />
             <NavItem to="/tools" icon={Wrench} label="System Tools" active={location.pathname === '/tools'} />
             <NavItem to="/reports" icon={ClipboardList} label="Audit Reports" active={location.pathname === '/reports'} />
-            
+
             {/* Branding Logo Area */}
             <div className="pt-8 px-4 flex flex-col items-center opacity-90">
-              <img 
-                src="https://www.silverbayseafoods.com/wp-content/uploads/2021/04/Silver-Bay-Logo-Blue-Text-Trans-Background.png" 
+              <img
+                src="https://www.silverbayseafoods.com/wp-content/uploads/2021/04/Silver-Bay-Logo-Blue-Text-Trans-Background.png"
                 alt="Silver Bay Seafoods"
                 className="w-full h-auto max-w-[160px] hover:scale-105 transition-transform duration-500"
               />
@@ -118,15 +120,15 @@ const Header = ({ toggleSidebar, toggleAI }: { toggleSidebar: () => void, toggle
         </button>
         <div className="relative hidden md:block">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-          <input 
-            type="text" 
-            placeholder="Search catalog..." 
+          <input
+            type="text"
+            placeholder="Search catalog..."
             className="pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-full text-sm focus:outline-none focus:ring-2 focus:ring-[#0061CE] w-64 transition-all"
           />
         </div>
       </div>
       <div className="flex items-center space-x-3">
-        <button 
+        <button
           onClick={toggleAI}
           className="flex items-center space-x-2 px-3 py-1.5 bg-blue-50 text-[#0061CE] rounded-lg border border-blue-100 hover:bg-blue-100 transition-colors text-sm font-semibold heading-font"
         >
@@ -145,7 +147,7 @@ const Header = ({ toggleSidebar, toggleAI }: { toggleSidebar: () => void, toggle
 const App = () => {
   const [isSidebarOpen, setSidebarOpen] = useState(false);
   const [isAIOpen, setIsAIOpen] = useState(false);
-  
+
   const toggleSidebar = () => setSidebarOpen(!isSidebarOpen);
   const toggleAI = () => setIsAIOpen(!isAIOpen);
 
@@ -154,7 +156,7 @@ const App = () => {
       <div className="min-h-screen">
         <Sidebar isOpen={isSidebarOpen} toggle={toggleSidebar} />
         <Header toggleSidebar={toggleSidebar} toggleAI={toggleAI} />
-        
+
         <main className="lg:pl-64 pt-16 min-h-screen bg-white">
           <div className="p-6 md:p-8 max-w-7xl mx-auto">
             <Routes>
@@ -167,8 +169,8 @@ const App = () => {
         </main>
 
         <AIAssistant isOpen={isAIOpen} onClose={() => setIsAIOpen(false)} />
-        
-        <button 
+
+        <button
           onClick={toggleAI}
           className="fixed bottom-6 right-6 lg:hidden w-14 h-14 bg-[#0061CE] text-white rounded-full shadow-2xl flex items-center justify-center z-40 hover:scale-110 transition-transform active:scale-95"
         >

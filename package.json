@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:server": "tsx watch server/index.ts",
+    "dev:all": "concurrently \"npm run dev:server\" \"npm run dev\"",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -15,11 +17,19 @@
     "recharts": "^3.7.0",
     "react-router-dom": "^7.13.0",
     "xlsx": "0.18.5",
-    "@google/genai": "^1.40.0"
+    "@google/genai": "^1.40.0",
+    "express": "^4.21.0",
+    "cors": "^2.8.5",
+    "pg": "^8.13.0"
   },
   "devDependencies": {
     "@types/node": "^22.14.0",
+    "@types/express": "^5.0.0",
+    "@types/cors": "^2.8.17",
+    "@types/pg": "^8.11.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^9.0.0",
+    "tsx": "^4.19.0",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
   }

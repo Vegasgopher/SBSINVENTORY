@@ -11,7 +11,7 @@ import {
   Boxes,
   History
 } from 'lucide-react';
-import { getDB } from '../services/db';
+import { fetchDB } from '../services/db';
 import { InventoryData, AuditType } from '../types';
 
 const StatCard = ({ label, value, icon: Icon, color, trend }: any) => (
@@ -38,7 +38,7 @@ const Dashboard = () => {
   const [db, setDb] = useState<InventoryData | null>(null);
 
   useEffect(() => {
-    setDb(getDB());
+    fetchDB().then(setDb);
   }, []);
 
   if (!db) return null;

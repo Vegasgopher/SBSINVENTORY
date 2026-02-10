@@ -1,14 +1,18 @@
 
 import React, { useState, useEffect } from 'react';
-import { 
-  Download, Search, ArrowRight, Calendar, Filter, Package, ArrowRightLeft, 
-  PlusCircle, MinusCircle, FileText, History, PackageOpen, LayoutGrid, Info
+import {
+  Download, Search, ArrowRight, Calendar, Package, ArrowRightLeft,
+  PlusCircle, MinusCircle, FileText, History, Info
 } from 'lucide-react';
-import { getDB } from '../services/db';
+import { fetchDB } from '../services/db';
 import { InventoryData, AuditLog, AuditType } from '../types';
 
+const EMPTY_DB: InventoryData = { items: [], locations: [], auditLogs: [], categories: [], masterLocations: [] };
+
 const Reports = () => {
-  const [db, setDb] = useState<InventoryData>(getDB());
+  const [db, setDb] = useState<InventoryData>(EMPTY_DB);
+
+  useEffect(() => { fetchDB().then(setDb); }, []);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
 
@@ -44,7 +48,11 @@ const Reports = () => {
       log.quantity,
       log.notes
     ]);
-    const csvContent = [headers, ...rows].map(e => e.join(",")).join("\n");
+    const escapeCSV = (val: any) => {
+      const str = String(val);
+      return str.includes(',') || str.includes('"') || str.includes('\n') ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const csvContent = [headers, ...rows].map(e => e.map(escapeCSV).join(",")).join("\n");
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement("a");
     const url = URL.createObjectURL(blob);
